@@ -59,7 +59,7 @@ export function AppShell({ activePage, title, subtitle, onNavigate, children }: 
           </div>
           <div className="eo-brand-copy">
             <div className="eo-brand-name">EstateOps</div>
-            <div className="eo-brand-sub">AI · Operations Platform</div>
+            <div className="eo-brand-sub">AI / Operations Platform</div>
           </div>
         </div>
 
@@ -113,7 +113,7 @@ export function AppShell({ activePage, title, subtitle, onNavigate, children }: 
           <div className="eo-search">
             <Search className="h-3.5 w-3.5" />
             <input placeholder="Search properties, tenants, units..." />
-            <span className="eo-search-kbd">⌘K</span>
+            <span className="eo-search-kbd">Ctrl K</span>
           </div>
 
           <button className="eo-icon-btn" title="Quick action - new property">
