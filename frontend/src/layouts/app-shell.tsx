@@ -1,12 +1,15 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import {
   BarChart3,
   Bell,
   Building2,
+  ChevronDown,
   FileSearch,
   FileText,
   Home,
   Inbox,
+  PanelLeft,
+  Plus,
   MessageSquareText,
   Search,
   ShieldCheck,
@@ -14,8 +17,6 @@ import {
   Users,
   Wrench,
 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import type { NavItem, PageId } from "@/types/navigation"
 
 export const navItems: NavItem[] = [
@@ -40,61 +41,129 @@ type AppShellProps = {
 }
 
 export function AppShell({ activePage, title, subtitle, onNavigate, children }: AppShellProps) {
+  const [collapsed, setCollapsed] = useState(false)
+  const crumbs = subtitle.includes("Portfolio")
+    ? ["Portfolio"]
+    : subtitle.includes("Application")
+      ? ["Leasing"]
+      : subtitle.includes("report")
+        ? ["Reporting"]
+        : ["Operations"]
+
   return (
-    <div className="grid min-h-screen grid-cols-[260px_1fr]">
-      <aside className="border-r border-border bg-primary text-primary-foreground">
-        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary text-white shadow-sm">
-            <Sparkles className="h-4 w-4" />
+    <div className={`eo-app accent-emerald ${collapsed ? "sidebar-collapsed" : ""}`}>
+      <aside className="eo-sidebar">
+        <div className="eo-sidebar-brand">
+          <div className="eo-brand-mark">
+            <Building2 className="h-4 w-4" />
           </div>
-          <div>
-            <div className="font-semibold">EstateOps AI</div>
-            <div className="text-xs text-slate-300">Operations platform</div>
+          <div className="eo-brand-copy">
+            <div className="eo-brand-name">EstateOps</div>
+            <div className="eo-brand-sub">AI · Operations Platform</div>
           </div>
         </div>
-        <nav className="space-y-1 p-3">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => onNavigate(item.id)}
-              className={[
-                "flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors",
-                activePage === item.id
-                  ? "bg-white text-primary shadow-sm"
-                  : "text-slate-300 hover:bg-white/10 hover:text-white",
-              ].join(" ")}
-            >
-              <item.icon className="h-4 w-4" />
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.badge ? (
-                <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-white">{item.badge}</span>
-              ) : null}
-            </button>
+
+        <nav className="eo-nav">
+          <div className="eo-nav-section">Workspace</div>
+          <NavButton item={navItems[0]} activePage={activePage} onNavigate={onNavigate} />
+
+          <div className="eo-nav-section">Portfolio</div>
+          {navItems.slice(1, 3).map((item) => (
+            <NavButton key={item.id} item={item} activePage={activePage} onNavigate={onNavigate} />
           ))}
+
+          <div className="eo-nav-section">Operations</div>
+          {navItems.slice(3, 9).map((item) => (
+            <NavButton key={item.id} item={item} activePage={activePage} onNavigate={onNavigate} />
+          ))}
+
+          <div className="eo-nav-section">Intelligence</div>
+          <NavButton item={navItems[9]} activePage={activePage} onNavigate={onNavigate} />
         </nav>
-      </aside>
-      <div className="min-w-0">
-        <header className="flex h-16 items-center justify-between border-b border-border bg-card/80 px-6 backdrop-blur">
-          <div>
-            <div className="text-sm font-semibold">{title}</div>
-            <div className="text-xs text-muted-foreground">{subtitle}</div>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="relative w-[340px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Search properties, tenants, documents..." />
+
+        <div className="eo-sidebar-footer">
+          <div className="eo-usage-card">
+            <div className="eo-usage-title">AI usage this month</div>
+            <div className="eo-usage-row">
+              <span>6.4k of 10k credits</span>
+              <strong>64%</strong>
             </div>
-            <Button variant="secondary" size="icon" aria-label="Notifications">
-              <Bell className="h-4 w-4" />
-            </Button>
-            <Button>
-              <Sparkles className="h-4 w-4" />
-              Ask AI
-            </Button>
+            <div className="eo-usage-bar"><div /></div>
+            <div className="eo-usage-row">Resets May 31</div>
+          </div>
+        </div>
+      </aside>
+
+      <div className="eo-main">
+        <header className="eo-header">
+          <button className="eo-icon-btn" onClick={() => setCollapsed((value) => !value)} title="Toggle sidebar">
+            <PanelLeft className="h-4 w-4" />
+          </button>
+
+          <div className="eo-header-crumb">
+            {crumbs.map((crumb) => (
+              <span key={crumb}>{crumb}</span>
+            ))}
+            <span>/</span>
+            <span className="eo-header-title">{title}</span>
+          </div>
+
+          <div className="eo-header-spacer" />
+
+          <div className="eo-search">
+            <Search className="h-3.5 w-3.5" />
+            <input placeholder="Search properties, tenants, units..." />
+            <span className="eo-search-kbd">⌘K</span>
+          </div>
+
+          <button className="eo-icon-btn" title="Quick action - new property">
+            <Plus className="h-4 w-4" />
+          </button>
+
+          <button className="eo-icon-btn" title="Notifications">
+            <Bell className="h-4 w-4" />
+            <span className="eo-dot" />
+          </button>
+
+          <button className="eo-icon-btn" title="Toggle AI panel">
+            <Sparkles className="h-4 w-4" />
+          </button>
+
+          <div style={{ width: 1, alignSelf: "stretch", background: "var(--border)", margin: "0 4px" }} />
+
+          <div className="flex cursor-pointer items-center gap-2">
+            <div className="eo-avatar">AR</div>
+            <div style={{ lineHeight: 1.2 }}>
+              <div style={{ fontSize: 12.5, fontWeight: 600 }}>Anita Reyes</div>
+              <div style={{ color: "var(--text-3)", fontSize: 11.5 }}>Ops Manager</div>
+            </div>
+            <ChevronDown className="h-3.5 w-3.5" style={{ color: "var(--text-3)" }} />
           </div>
         </header>
-        <main className="h-[calc(100vh-4rem)] overflow-auto p-6">{children}</main>
+        <main className="eo-page">{children}</main>
       </div>
     </div>
+  )
+}
+
+function NavButton({
+  item,
+  activePage,
+  onNavigate,
+}: {
+  item: NavItem
+  activePage: PageId
+  onNavigate: (page: PageId) => void
+}) {
+  return (
+    <button
+      onClick={() => onNavigate(item.id)}
+      className={`eo-nav-item ${activePage === item.id ? "active" : ""}`}
+      title={item.label}
+    >
+      <item.icon className="eo-nav-icon" />
+      <span className="eo-nav-label">{item.label}</span>
+      {item.badge ? <span className="eo-nav-badge">{item.badge}</span> : null}
+    </button>
   )
 }
