@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import { AppShell } from "@/layouts/app-shell"
+import { ApplicationDetailPage } from "@/pages/application-detail-page"
 import { DashboardPage } from "@/pages/dashboard-page"
 import { PlaceholderPage } from "@/pages/placeholder-page"
 import type { PageId } from "@/types/navigation"
@@ -65,6 +66,7 @@ export function App() {
 
   const page = useMemo(() => {
     if (activePage === "dashboard") return <DashboardPage />
+    if (activePage === "applications") return <ApplicationDetailPage />
     return <PlaceholderPage title={meta.title} description={meta.description} />
   }, [activePage, meta.description, meta.title])
 
