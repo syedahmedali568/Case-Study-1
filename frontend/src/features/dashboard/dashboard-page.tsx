@@ -1,256 +1,550 @@
 import { useEffect, useState } from "react"
 import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
+import {
   AlertTriangle,
   Building2,
-  CalendarDays,
+  Calendar,
+  ChevronRight,
+  Clock,
   DollarSign,
   Download,
-  FileWarning,
-  PieChart,
+  DoorOpen,
+  PieChart as PieChartIcon,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
   Sparkles,
+  Target,
+  TrendingUp,
   Users,
   Wrench,
 } from "lucide-react"
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { formatMoney } from "@/lib/utils"
+import { apiPost } from "@/api/http-client"
+import {
+  AICard,
+  Avatar,
+  Badge,
+  Btn,
+  KPI,
+  StatusBadge,
+  fmtMoney,
+  fmtPct,
+  initialsOf,
+  priorityTone,
+  riskTone,
+} from "@/components/ui/primitives"
 import { getDashboardSummary } from "./api"
 import type { DashboardSummary } from "./types"
 
+type Metrics = {
+  total_properties: number
+  total_units: number
+  occupied_units: number
+  vacant_units: number
+  maintenance_units: number
+  occupancy_rate: number
+  monthly_rent_potential: number
+  open_maintenance_requests: number
+  pending_applications: number
+  overdue_compliance_count: number
+  active_leads: number
+  converted_leads: number
+}
+
+const DONUT_COLORS = ["#16a34a", "#2563eb", "#f59e0b", "#94a3b8"]
+
 export function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [metrics, setMetrics] = useState<Metrics | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    void getDashboardSummary().then(setSummary)
-  }, [])
-
-  if (!summary) {
-    return <DashboardSkeleton />
+  async function refresh() {
+    setLoading(true)
+    setError(null)
+    try {
+      const [dash, metricsResponse] = await Promise.all([
+        getDashboardSummary(),
+        apiPost<{ metrics: Metrics }>("/api/reports/generate-metrics", {}).catch(() => null),
+      ])
+      setSummary(dash)
+      setMetrics(metricsResponse?.metrics ?? null)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to load dashboard")
+    } finally {
+      setLoading(false)
+    }
   }
 
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  const totalUnits = metrics?.total_units ?? 0
+  const occupied = metrics?.occupied_units ?? 0
+  const vacant = metrics?.vacant_units ?? 0
+  const maint = metrics?.maintenance_units ?? 0
+  const offMarket = Math.max(totalUnits - occupied - vacant - maint, 0)
+  const occRate = metrics?.occupancy_rate ?? 0
+
+  const unitBreakdown = [
+    { name: "Occupied", value: occupied },
+    { name: "Vacant", value: vacant },
+    { name: "Maintenance", value: maint },
+    { name: "Off-market", value: offMarket },
+  ]
+
   return (
-    <div className="eo-page-narrow flex flex-col gap-[18px]">
-      <section className="eo-page-header">
+    <div className="page-narrow flex-col" style={{ display: "flex", gap: 18 }}>
+      <div className="page-header">
         <div>
-          <h1 className="eo-page-title">Good morning, Anita</h1>
-          <p className="eo-page-subtitle">Your portfolio at a glance · Thursday, May 21</p>
+          <h1 className="page-title">Good morning, Anita</h1>
+          <p className="page-subtitle">
+            Your portfolio at a glance ·{" "}
+            {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button className="eo-btn eo-btn-secondary">
-            <Download className="h-4 w-4" />
+        <div className="flex gap-2">
+          <Btn variant="secondary" icon={<Download size={14} />}>
             Export
-          </button>
-          <button className="eo-btn eo-btn-secondary">
-            <CalendarDays className="h-4 w-4" />
+          </Btn>
+          <Btn variant="secondary" icon={<Calendar size={14} />}>
             Last 30 days
-          </button>
-          <button className="eo-btn eo-btn-primary">
-            <Building2 className="h-4 w-4" />
-            New property
-          </button>
+          </Btn>
+          <Btn variant="primary" icon={<Plus size={14} />} onClick={() => void refresh()}>
+            Refresh
+          </Btn>
         </div>
-      </section>
+      </div>
 
-      <section className="eo-grid eo-grid-4">
-        {summary.kpis.map((kpi, index) => (
-          <KpiCard key={kpi.label} label={kpi.label} value={kpi.value} delta={kpi.delta} index={index} />
-        ))}
-        <KpiCard label="Pending Applications" value="5" delta="+3" index={4} />
-        <KpiCard label="Open Work Orders" value="7" delta="-2" index={5} />
-        <KpiCard label="Compliance Alerts" value="3" delta="+1" index={6} />
-        <KpiCard label="Active Leads" value="7" delta="+5" index={7} />
-      </section>
-
-      <section className="eo-ai-card">
-        <div className="eo-card-h">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-secondary" />
-              <h3>AI operations summary</h3>
-            </div>
-            <div className="eo-card-sub">Updated 4 minutes ago · grounded in your live data</div>
-          </div>
-          <button className="eo-btn eo-btn-ghost">Refresh</button>
+      {error ? (
+        <div className="ai-card" style={{ borderColor: "var(--danger-soft)", background: "var(--danger-tint)" }}>
+          {error}
         </div>
-        <div className="eo-card-b eo-grid eo-grid-3">
-          {summary.ai_summary.map((item, index) => (
-            <div key={item} className="eo-ai-point">
-              <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-md bg-teal-100 text-secondary">
-                {index === 0 ? <AlertTriangle className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-              </div>
-              <div className="eo-ai-point-title">
-                {index === 0 ? "Granite Row needs attention" : index === 1 ? "3 compliance items due" : "Revenue trending up"}
-              </div>
-              <p className="eo-ai-point-body">{item}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      ) : null}
 
-      <section className="eo-grid eo-grid-3">
-        <div className="eo-card eo-span-2">
-          <div className="eo-card-h">
+      <div className="grid grid-cols-4">
+        <KPI
+          label="Total Properties"
+          value={metrics ? metrics.total_properties.toString() : summary?.kpis?.[0]?.value ?? "—"}
+          delta={summary?.kpis?.[0]?.delta ?? "+1"}
+          deltaDir="up"
+          icon={<Building2 size={13} />}
+          sparkData={[7, 7, 8, 9, 9, 10, 10]}
+        />
+        <KPI
+          label="Total Units"
+          value={metrics ? metrics.total_units.toLocaleString() : summary?.kpis?.[1]?.value ?? "—"}
+          delta={summary?.kpis?.[1]?.delta ?? "+12"}
+          deltaDir="up"
+          icon={<DoorOpen size={13} />}
+          sparkData={[336, 340, 344, 346, 348, 350, 350]}
+        />
+        <KPI
+          label="Occupancy Rate"
+          value={metrics ? fmtPct(occRate) : summary?.kpis?.[2]?.value ?? "—"}
+          delta={summary?.kpis?.[2]?.delta ?? "+0.4%"}
+          deltaDir="up"
+          icon={<PieChartIcon size={13} />}
+          sparkData={[91.2, 91.8, 92.4, 93.1, 93.6, 93.9, 93.9]}
+          tone="var(--success)"
+        />
+        <KPI
+          label="Monthly Rent Potential"
+          value={
+            metrics
+              ? fmtMoney(metrics.monthly_rent_potential, { compact: true })
+              : summary?.kpis?.[3]?.value ?? "—"
+          }
+          delta={summary?.kpis?.[3]?.delta ?? "+2.4%"}
+          deltaDir="up"
+          icon={<DollarSign size={13} />}
+          sparkData={summary?.revenue_trend.map((r) => r.revenue) ?? []}
+        />
+      </div>
+
+      <div className="grid grid-cols-4">
+        <KPI
+          label="Pending Applications"
+          value={metrics ? metrics.pending_applications.toString() : "—"}
+          delta="+3"
+          deltaDir="up"
+          icon={<Users size={13} />}
+          sparkData={[2, 3, 4, 3, 5, 4, 5]}
+        />
+        <KPI
+          label="Open Work Orders"
+          value={metrics ? metrics.open_maintenance_requests.toString() : "—"}
+          delta="-2"
+          deltaDir="down"
+          icon={<Wrench size={13} />}
+          sparkData={[12, 11, 10, 8, 9, 8, 7]}
+          tone="var(--warning)"
+        />
+        <KPI
+          label="Compliance Alerts"
+          value={metrics ? metrics.overdue_compliance_count.toString() : "—"}
+          delta="+1"
+          deltaDir="up"
+          icon={<ShieldCheck size={13} />}
+          sparkData={[2, 2, 3, 3, 3, 3, 3]}
+          tone="var(--danger)"
+        />
+        <KPI
+          label="Active Leads"
+          value={metrics ? metrics.active_leads.toString() : "—"}
+          delta="+5"
+          deltaDir="up"
+          icon={<Target size={13} />}
+          sparkData={[3, 4, 4, 5, 6, 6, 7]}
+        />
+      </div>
+
+      <AICard
+        title={`AI operations summary — ${new Date().toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })}`}
+        subtitle="Updated moments ago · grounded in your live data"
+        action={
+          <Btn size="sm" variant="ghost" icon={<RefreshCw size={13} />} onClick={() => void refresh()}>
+            Refresh
+          </Btn>
+        }
+      >
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16, marginTop: 4 }}>
+          {(summary?.ai_summary ?? []).slice(0, 3).map((point, index) => {
+            const tones = ["danger", "warning", "success"] as const
+            const icons = [
+              <AlertTriangle size={14} key="a" />,
+              <Clock size={14} key="b" />,
+              <TrendingUp size={14} key="c" />,
+            ]
+            return <AIPoint key={index} tone={tones[index]} icon={icons[index]} body={point} />
+          })}
+        </div>
+      </AICard>
+
+      <div className="grid grid-cols-3">
+        <div className="card span-2">
+          <div className="card-h">
             <div>
-              <h3>Revenue & Expense Trend</h3>
-              <div className="eo-card-sub">Last 6 months · all properties</div>
+              <h3>Revenue &amp; Expense Trend</h3>
+              <div className="card-h-sub">Last 6 months · all properties</div>
             </div>
-            <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-secondary" />Revenue</span>
-              <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-gold" />Expense</span>
+            <div className="flex items-center gap-3 text-xs">
+              <LegendDot color="var(--accent)" label="Revenue" />
+              <LegendDot color="var(--warning)" label="Expense" />
             </div>
           </div>
-          <div className="eo-card-b">
-            <div className="h-[320px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={summary.revenue_trend} margin={{ left: 8, right: 8, top: 10 }}>
+          <div className="card-b">
+            <div className="chart-wrap">
+              <ResponsiveContainer>
+                <AreaChart data={summary?.revenue_trend ?? []} margin={{ top: 6, right: 8, left: -10, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="revenue" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#0f766e" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="#0f766e" stopOpacity={0.02} />
+                    <linearGradient id="grad1" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.32} />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="grad2" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--warning)" stopOpacity={0.2} />
+                      <stop offset="100%" stopColor="var(--warning)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} />
-                  <YAxis tickLine={false} axisLine={false} tickFormatter={(value) => formatMoney(Number(value), true)} />
-                  <Tooltip formatter={(value) => formatMoney(Number(value))} />
-                  <Area dataKey="revenue" stroke="#0f766e" strokeWidth={2} fill="url(#revenue)" type="monotone" />
-                  <Area dataKey="expense" stroke="#d97706" strokeWidth={2} fill="transparent" type="monotone" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v: number) => "$" + (v / 1000).toFixed(0) + "k"}
+                  />
+                  <Tooltip formatter={(value) => fmtMoney(Number(value))} />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    name="Revenue"
+                    stroke="var(--accent)"
+                    strokeWidth={2}
+                    fill="url(#grad1)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="expense"
+                    name="Expense"
+                    stroke="var(--warning)"
+                    strokeWidth={2}
+                    fill="url(#grad2)"
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
         </div>
 
-        <div className="eo-card">
-          <div className="eo-card-h">
+        <div className="card">
+          <div className="card-h">
             <div>
               <h3>Unit Breakdown</h3>
-              <div className="eo-card-sub">360 units total</div>
+              <div className="card-h-sub">{totalUnits} units total</div>
             </div>
           </div>
-          <div className="eo-card-b space-y-4">
-            {[
-              ["Occupied", 322, "bg-success"],
-              ["Vacant - listed", 18, "bg-info"],
-              ["Vacant - turnover", 7, "bg-warning"],
-              ["Off-market", 3, "bg-slate-400"],
-            ].map(([label, value, color]) => (
-              <div key={label as string}>
-                <div className="mb-2 flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    <span className={`h-2 w-2 rounded-sm ${color}`} />
-                    {label}
-                  </span>
-                  <span className="font-medium">{value}</span>
+          <div className="card-b" style={{ position: "relative" }}>
+            <div className="chart-wrap" style={{ height: 196 }}>
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie
+                    data={unitBreakdown}
+                    dataKey="value"
+                    innerRadius={56}
+                    outerRadius={86}
+                    paddingAngle={2}
+                    stroke="var(--card)"
+                    strokeWidth={2}
+                  >
+                    {unitBreakdown.map((_entry, index) => (
+                      <Cell key={index} fill={DONUT_COLORS[index]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div
+              style={{
+                position: "absolute",
+                top: 96,
+                left: 0,
+                right: 0,
+                pointerEvents: "none",
+                textAlign: "center",
+              }}
+            >
+              <div className="donut-value tnum">{fmtPct(occRate, 1)}</div>
+              <div className="donut-label">occupied</div>
+            </div>
+            <div className="mt-2 flex-col" style={{ gap: 6 }}>
+              {unitBreakdown.map((entry, index) => (
+                <div key={entry.name} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span style={{ width: 8, height: 8, borderRadius: 2, background: DONUT_COLORS[index] }} />
+                    <span className="text-sub">{entry.name}</span>
+                  </div>
+                  <span className="text-strong tnum">{entry.value}</span>
                 </div>
-                <div className="h-2 rounded-full bg-muted">
-                  <div className={`h-2 rounded-full ${color}`} style={{ width: `${(Number(value) / 360) * 100}%` }} />
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      <section className="eo-grid eo-grid-3">
-        <ListCard title="Maintenance priorities" description="Top urgent items">
-          {summary.maintenance_priorities.map((item) => (
-            <Row key={item.title} title={item.title} subtitle={`${item.property} · due ${item.due_in}`}>
-              <StatusPill tone={priorityTone(item.priority)}>{item.priority}</StatusPill>
-            </Row>
-          ))}
-        </ListCard>
-        <ListCard title="Recent applications" description="Latest submissions">
-          {summary.recent_applications.map((item) => (
-            <Row key={item.applicant} title={item.applicant} subtitle={item.unit}>
-              <div className="text-right">
-                <div className="text-xs font-semibold text-secondary">AI {item.ai_score}</div>
-                <StatusPill tone={statusTone(item.status)}>{item.status}</StatusPill>
+      <div className="grid grid-cols-3">
+        <DashboardCard title="Maintenance priorities" subtitle="Top urgent items" icon={<Wrench size={13} />}>
+          {(summary?.maintenance_priorities ?? []).slice(0, 4).map((row, index) => (
+            <div
+              key={index}
+              style={{ padding: "12px 18px", borderBottom: "1px solid var(--border)" }}
+              className="flex items-start justify-between gap-3"
+            >
+              <div style={{ minWidth: 0 }}>
+                <div className="flex items-center gap-2 mb-2">
+                  <Badge tone={priorityTone(row.priority)} dot>
+                    {row.priority}
+                  </Badge>
+                  <span className="text-xs text-muted">{row.due_in}</span>
+                </div>
+                <div className="text-strong" style={{ fontSize: 13, marginBottom: 2 }}>
+                  {row.title}
+                </div>
+                <div className="text-xs text-muted">{row.property}</div>
               </div>
-            </Row>
+              <ChevronRight size={14} style={{ color: "var(--text-3)", flexShrink: 0, marginTop: 2 }} />
+            </div>
           ))}
-        </ListCard>
-        <ListCard title="Compliance deadlines" description="Next 30 days">
-          {summary.compliance_deadlines.map((item) => (
-            <Row key={item.title} title={item.title} subtitle={`${item.property} · ${item.due_in}`}>
-              <StatusPill tone={priorityTone(item.risk)}>{item.risk}</StatusPill>
-            </Row>
+        </DashboardCard>
+
+        <DashboardCard title="Recent applications" subtitle="Latest submissions" icon={<Users size={13} />}>
+          {(summary?.recent_applications ?? []).slice(0, 4).map((row, index) => (
+            <div
+              key={index}
+              style={{ padding: "12px 18px", borderBottom: "1px solid var(--border)" }}
+              className="flex items-center gap-3"
+            >
+              <Avatar initials={initialsOf(row.applicant)} size={32} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="text-strong" style={{ fontSize: 13 }}>
+                  {row.applicant}
+                </div>
+                <div className="text-xs text-muted">{row.unit}</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div className="flex items-center gap-1 mb-1" style={{ justifyContent: "flex-end" }}>
+                  <AIScore score={row.ai_score} />
+                </div>
+                <StatusBadge status={row.status} />
+              </div>
+            </div>
           ))}
-        </ListCard>
-      </section>
+        </DashboardCard>
+
+        <DashboardCard title="Compliance deadlines" subtitle="Next 30 days" icon={<ShieldCheck size={13} />}>
+          {(summary?.compliance_deadlines ?? []).slice(0, 4).map((row, index) => {
+            const risk = row.risk.toLowerCase()
+            return (
+              <div
+                key={index}
+                style={{ padding: "12px 18px", borderBottom: "1px solid var(--border)" }}
+                className="flex items-start gap-3"
+              >
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 8,
+                    background:
+                      risk === "high"
+                        ? "var(--danger-soft)"
+                        : risk === "medium"
+                          ? "var(--warning-soft)"
+                          : "var(--success-soft)",
+                    color:
+                      risk === "high"
+                        ? "var(--danger)"
+                        : risk === "medium"
+                          ? "var(--warning)"
+                          : "var(--success)",
+                    display: "grid",
+                    placeItems: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <ShieldCheck size={16} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="text-strong" style={{ fontSize: 13 }}>
+                    {row.title}
+                  </div>
+                  <div className="text-xs text-muted">{row.property}</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <Badge tone={riskTone(row.risk)}>{row.due_in}</Badge>
+                </div>
+              </div>
+            )
+          })}
+        </DashboardCard>
+      </div>
+
+      {loading ? <div style={{ color: "var(--text-3)", fontSize: 13 }}>Refreshing…</div> : null}
     </div>
   )
 }
 
-function KpiCard({ label, value, delta, index }: { label: string; value: string; delta: string; index: number }) {
-  const icons = [Building2, Users, PieChart, DollarSign, Users, Wrench, FileWarning, Sparkles]
-  const Icon = icons[index] ?? Sparkles
-
+function DashboardCard({
+  title,
+  subtitle,
+  icon,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  icon?: React.ReactNode
+  children: React.ReactNode
+}) {
   return (
-    <div className="eo-kpi">
-      <div className="eo-kpi-label">
-        <span className="eo-kpi-icon"><Icon className="h-3.5 w-3.5" /></span>
-        <span>{label}</span>
-      </div>
-      <div className="eo-kpi-value">{value}</div>
-      <div className="eo-kpi-meta">
-        <span className={`eo-badge ${delta.startsWith("-") ? "danger" : "success"}`}>{delta}</span>
-        <span>vs last month</span>
-      </div>
-    </div>
-  )
-}
-
-function ListCard({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  return (
-    <div className="eo-card">
-      <div className="eo-card-h">
+    <div className="card">
+      <div className="card-h">
         <div>
-          <h3>{title}</h3>
-          <div className="eo-card-sub">{description}</div>
+          <h3 className="flex items-center gap-2">
+            {icon}
+            {title}
+          </h3>
+          {subtitle ? <div className="card-h-sub">{subtitle}</div> : null}
         </div>
-        <button className="eo-btn eo-btn-ghost">View all</button>
+        <Btn variant="ghost" size="sm" iconRight={<ChevronRight size={13} />}>
+          View all
+        </Btn>
       </div>
-      <div>{children}</div>
+      <div className="card-b-flush">{children}</div>
     </div>
   )
 }
 
-function Row({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+function AIPoint({
+  tone,
+  icon,
+  body,
+}: {
+  tone: "danger" | "warning" | "success"
+  icon: React.ReactNode
+  body: string
+}) {
   return (
-    <div className="eo-list-row">
-      <div className="min-w-0">
-        <div className="truncate text-sm font-medium">{title}</div>
-        <div className="truncate text-xs text-muted-foreground">{subtitle}</div>
+    <div
+      style={{
+        background: "var(--card)",
+        border: "1px solid var(--border)",
+        borderRadius: 10,
+        padding: 14,
+      }}
+    >
+      <div className="flex items-center gap-2 mb-2">
+        <div
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            background: `var(--${tone}-soft)`,
+            color: `var(--${tone})`,
+            display: "grid",
+            placeItems: "center",
+          }}
+        >
+          {icon}
+        </div>
+        <div className="text-strong" style={{ fontSize: 13 }}>
+          AI insight
+        </div>
       </div>
-      {children}
+      <div className="text-sub" style={{ fontSize: 12.5, lineHeight: 1.55, marginBottom: 8 }}>
+        {body}
+      </div>
     </div>
   )
 }
 
-function DashboardSkeleton() {
+function AIScore({ score }: { score: number }) {
+  if (!score) {
+    return (
+      <span className="badge neutral" style={{ fontSize: 10.5 }}>
+        <Sparkles size={9} /> N/A
+      </span>
+    )
+  }
+  const tone = score >= 85 ? "success" : score >= 70 ? "info" : score >= 55 ? "warning" : "danger"
   return (
-    <div className="eo-grid eo-grid-4">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div key={index} className="eo-kpi animate-pulse" />
-      ))}
-    </div>
+    <span className={`badge ${tone}`} style={{ fontSize: 10.5, paddingLeft: 5 }}>
+      <Sparkles size={9} />
+      <span className="tnum">{score}</span>
+    </span>
   )
 }
 
-function priorityTone(value: string) {
-  const normalized = value.toLowerCase()
-  if (normalized.includes("urgent") || normalized.includes("high")) return "danger"
-  if (normalized.includes("medium")) return "warning"
-  return "info"
-}
-
-function statusTone(value: string) {
-  if (value === "Approved") return "success"
-  if (value === "Screening") return "info"
-  if (value === "New") return "warning"
-  return "info"
-}
-
-function StatusPill({ tone, children }: { tone: string; children: React.ReactNode }) {
-  return <span className={`eo-badge ${tone}`}>{children}</span>
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-2 text-xs text-sub">
+      <span style={{ width: 8, height: 8, borderRadius: 2, background: color }} />
+      {label}
+    </span>
+  )
 }

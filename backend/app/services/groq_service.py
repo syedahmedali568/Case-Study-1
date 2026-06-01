@@ -17,16 +17,19 @@ class GroqClient:
         self._model = model
         self._base_url = "https://api.groq.com/openai/v1"
 
-    async def chat_completion(self, messages: list[GroqChatMessage]) -> str:
+    async def chat_completion(self, messages: list[GroqChatMessage], json_mode: bool = False) -> str:
+        payload: dict = {
+            "model": self._model,
+            "messages": [message.__dict__ for message in messages],
+            "temperature": 0.1,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 f"{self._base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self._api_key}"},
-                json={
-                    "model": self._model,
-                    "messages": [message.__dict__ for message in messages],
-                    "temperature": 0.1,
-                },
+                json=payload,
             )
             response.raise_for_status()
             data = response.json()

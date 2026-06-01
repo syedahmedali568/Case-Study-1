@@ -1,8 +1,18 @@
 import { useMemo, useState } from "react"
 import { AppShell } from "@/layouts/app-shell"
-import { ApplicationDetailPage } from "@/pages/application-detail-page"
+import { AIChatPage } from "@/features/ai-chat/ai-chat-page"
+import { AIExtractionPage } from "@/features/ai-extraction/ai-extraction-page"
+import { ApplicationsListPage } from "@/features/applications/applications-page"
+import { useAuth } from "@/features/auth/context"
+import { LoginPage } from "@/features/auth/login-page"
+import { CompliancePage } from "@/features/compliance/compliance-page"
 import { DashboardPage } from "@/pages/dashboard-page"
-import { PlaceholderPage } from "@/pages/placeholder-page"
+import { DocumentsPage } from "@/features/documents/documents-page"
+import { LeadsPage } from "@/features/leads/leads-page"
+import { MaintenancePage } from "@/features/maintenance/maintenance-page"
+import { PropertiesPage } from "@/pages/properties-page"
+import { ReportsPage } from "@/features/reports/reports-page"
+import { UnitsPage } from "@/features/units/units-page"
 import type { PageId } from "@/types/navigation"
 import { usePageTitle } from "@/hooks/use-page-title"
 
@@ -47,6 +57,11 @@ const pageMeta: Record<PageId, { title: string; subtitle: string; description: s
     subtitle: "Deadlines and risk",
     description: "Monitor requirements, documents, risk levels, and due dates.",
   },
+  leads: {
+    title: "Leads & Leasing",
+    subtitle: "Leasing pipeline",
+    description: "Manage renter, buyer, seller, and investor leads with AI scoring.",
+  },
   reports: {
     title: "Reports",
     subtitle: "Investor reporting",
@@ -60,18 +75,42 @@ const pageMeta: Record<PageId, { title: string; subtitle: string; description: s
 }
 
 export function App() {
+  const { user } = useAuth()
   const [activePage, setActivePage] = useState<PageId>("dashboard")
   const meta = pageMeta[activePage]
-  usePageTitle(meta.title)
+  usePageTitle(user ? meta.title : "Sign in")
 
   const page = useMemo(() => {
-    if (activePage === "dashboard") return <DashboardPage />
-    if (activePage === "applications") return <ApplicationDetailPage />
-    return <PlaceholderPage title={meta.title} description={meta.description} />
-  }, [activePage, meta.description, meta.title])
+    switch (activePage) {
+      case "dashboard":
+        return <DashboardPage />
+      case "properties":
+        return <PropertiesPage />
+      case "units":
+        return <UnitsPage />
+      case "applications":
+        return <ApplicationsListPage />
+      case "documents":
+        return <DocumentsPage />
+      case "ai-extraction":
+        return <AIExtractionPage />
+      case "maintenance":
+        return <MaintenancePage />
+      case "compliance":
+        return <CompliancePage />
+      case "leads":
+        return <LeadsPage />
+      case "reports":
+        return <ReportsPage />
+      case "ai-assistant":
+        return <AIChatPage />
+    }
+  }, [activePage])
+
+  if (!user) return <LoginPage />
 
   return (
-    <AppShell activePage={activePage} title={meta.title} subtitle={meta.subtitle} onNavigate={setActivePage}>
+    <AppShell activePage={activePage} title={meta.title} onNavigate={setActivePage}>
       {page}
     </AppShell>
   )

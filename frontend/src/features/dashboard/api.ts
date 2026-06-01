@@ -4,8 +4,11 @@ import { apiGet } from "@/api/http-client"
 export async function getDashboardSummary(): Promise<DashboardSummary> {
   try {
     return await apiGet<DashboardSummary>("/api/dashboard/summary")
-  } catch {
-    return fallbackDashboardSummary
+  } catch (error) {
+    if (import.meta.env.VITE_ENABLE_DEMO_FALLBACKS === "true") {
+      return fallbackDashboardSummary
+    }
+    throw error
   }
 }
 

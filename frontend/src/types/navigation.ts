@@ -10,6 +10,7 @@ export type PageId =
   | "ai-extraction"
   | "maintenance"
   | "compliance"
+  | "leads"
   | "reports"
   | "ai-assistant"
 

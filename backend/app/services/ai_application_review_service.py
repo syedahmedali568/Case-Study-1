@@ -1,13 +1,15 @@
-import json
 from typing import Any
 
 import httpx
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from backend.app.core.config import settings
 from backend.app.db.supabase import get_supabase_client
 from backend.app.schemas.ai_application_review import AIApplicationReview, ApplicationReviewResponse
+from backend.app.services.ai_json import parse_json_object
 from backend.app.services.groq_service import GroqChatMessage, get_groq_client
+import json
 
 
 DEMO_APPLICATION_ID = "demo-application-1"
@@ -51,17 +53,17 @@ DEMO_EXTRACTIONS: list[dict[str, Any]] = [
 ]
 
 
-def get_application_review(application_id: str) -> ApplicationReviewResponse:
+def get_application_review(application_id: str, *, org_id: Any) -> ApplicationReviewResponse:
     if _use_demo(application_id):
         return ApplicationReviewResponse(review=_demo_review(application_id), ai_review_status="reviewed")
 
     try:
-      supabase = get_supabase_client()
+        supabase = get_supabase_client()
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    application = _fetch_application(supabase, application_id)
-    review = _fetch_latest_review(supabase, application_id)
+    application = _fetch_application(supabase, application_id, org_id=org_id)
+    review = _fetch_latest_review(supabase, application_id, org_id=org_id)
 
     if review:
         return ApplicationReviewResponse(
@@ -72,7 +74,7 @@ def get_application_review(application_id: str) -> ApplicationReviewResponse:
     return ApplicationReviewResponse(review=None, ai_review_status=str(application.get("ai_review_status") or "not_reviewed"))
 
 
-async def run_application_review(application_id: str) -> ApplicationReviewResponse:
+async def run_application_review(application_id: str, *, org_id: Any) -> ApplicationReviewResponse:
     if _use_demo(application_id):
         return ApplicationReviewResponse(review=_demo_review(application_id), ai_review_status="reviewed")
 
@@ -82,9 +84,9 @@ async def run_application_review(application_id: str) -> ApplicationReviewRespon
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    application = _fetch_application(supabase, application_id)
-    documents = _fetch_documents(supabase, application_id)
-    extractions = _fetch_extractions(supabase, [doc["id"] for doc in documents])
+    application = _fetch_application(supabase, application_id, org_id=org_id)
+    documents = _fetch_documents(supabase, application_id, org_id=org_id)
+    extractions = _fetch_extractions(supabase, [doc["id"] for doc in documents], org_id=org_id)
 
     prompt_payload = {
         "application": application,
@@ -98,32 +100,40 @@ async def run_application_review(application_id: str) -> ApplicationReviewRespon
     }
 
     try:
+        system_prompt = (
+            "You are EstateOps AI, a tenant application review assistant. "
+            "Return ONLY a single JSON object with EXACTLY these keys and types:\n"
+            "{\n"
+            '  "application_id": string,\n'
+            '  "summary": string,\n'
+            '  "income_review": { "monthly_income": number | null, "income_confidence": "low"|"medium"|"high", "notes": string },\n'
+            '  "missing_documents": string[],\n'
+            '  "risk_flags": string[],\n'
+            '  "recommended_decision": "needs_review" | "likely_qualified" | "missing_information" | "high_risk",\n'
+            '  "ai_score": integer 0-100,\n'
+            '  "confidence_score": number 0-1\n'
+            "}\n"
+            "recommended_decision MUST be one of those four exact lowercase snake_case literals. "
+            "income_review MUST be an object, not a string. Do not approve or reject; recommend only."
+        )
         content = await groq.chat_completion(
             [
-                GroqChatMessage(
-                    role="system",
-                    content=(
-                        "You are EstateOps AI, a tenant application review assistant. "
-                        "Return strict JSON with: application_id, summary, income_review, "
-                        "missing_documents, risk_flags, recommended_decision, ai_score, confidence_score."
-                    ),
-                ),
+                GroqChatMessage(role="system", content=system_prompt),
                 GroqChatMessage(role="user", content=json.dumps(prompt_payload, default=str)),
-            ]
+            ],
+            json_mode=True,
         )
-        review = AIApplicationReview.model_validate(_parse_json_object(content) | {"application_id": application_id})
-    except (httpx.HTTPError, ValueError, KeyError) as exc:
-        _save_failed_review(supabase, application_id, str(exc))
+        review = AIApplicationReview.model_validate(parse_json_object(content) | {"application_id": application_id})
+    except (httpx.HTTPError, ValueError, KeyError, ValidationError) as exc:
+        _save_failed_review(supabase, application_id, str(exc), org_id=org_id)
         raise HTTPException(status_code=502, detail=f"AI review failed: {exc}") from exc
 
-    _save_successful_review(supabase, application_id, review)
+    _save_successful_review(supabase, application_id, review, org_id=org_id)
     return ApplicationReviewResponse(review=review, ai_review_status="reviewed")
 
 
 def _use_demo(application_id: str) -> bool:
-    return application_id == DEMO_APPLICATION_ID and (
-        not settings.supabase_url or not settings.supabase_service_key or not settings.groq_api_key
-    )
+    return application_id == DEMO_APPLICATION_ID
 
 
 def _demo_review(application_id: str) -> AIApplicationReview:
@@ -143,30 +153,51 @@ def _demo_review(application_id: str) -> AIApplicationReview:
     )
 
 
-def _fetch_application(supabase: Any, application_id: str) -> dict[str, Any]:
-    response = supabase.table("tenant_applications").select("*").eq("id", application_id).single().execute()
+def _fetch_application(supabase: Any, application_id: str, *, org_id: Any) -> dict[str, Any]:
+    response = (
+        supabase.table("tenant_applications")
+        .select("*")
+        .eq("id", application_id)
+        .eq("org_id", str(org_id))
+        .single()
+        .execute()
+    )
     if not response.data:
         raise HTTPException(status_code=404, detail="Application not found")
     return dict(response.data)
 
 
-def _fetch_documents(supabase: Any, application_id: str) -> list[dict[str, Any]]:
-    response = supabase.table("documents").select("*").eq("application_id", application_id).execute()
+def _fetch_documents(supabase: Any, application_id: str, *, org_id: Any) -> list[dict[str, Any]]:
+    response = (
+        supabase.table("documents")
+        .select("*")
+        .eq("application_id", application_id)
+        .eq("org_id", str(org_id))
+        .execute()
+    )
     return list(response.data or [])
 
 
-def _fetch_extractions(supabase: Any, document_ids: list[str]) -> list[dict[str, Any]]:
+def _fetch_extractions(supabase: Any, document_ids: list[str], *, org_id: Any) -> list[dict[str, Any]]:
     if not document_ids:
         return []
-    response = supabase.table("ai_extractions").select("*").in_("document_id", document_ids).execute()
+    response = (
+        supabase.table("ai_extractions")
+        .select("*")
+        .in_("document_id", document_ids)
+        .eq("org_id", str(org_id))
+        .execute()
+    )
     return list(response.data or [])
 
 
-def _fetch_latest_review(supabase: Any, application_id: str) -> dict[str, Any] | None:
+def _fetch_latest_review(supabase: Any, application_id: str, *, org_id: Any) -> dict[str, Any] | None:
     response = (
         supabase.table("ai_extractions")
         .select("extracted_json")
+        .eq("org_id", str(org_id))
         .eq("extraction_type", "income_review")
+        .eq("status", "completed")
         .eq("extracted_json->>application_id", application_id)
         .order("created_at", desc=True)
         .limit(1)
@@ -177,18 +208,20 @@ def _fetch_latest_review(supabase: Any, application_id: str) -> dict[str, Any] |
     return response.data[0].get("extracted_json")
 
 
-def _save_successful_review(supabase: Any, application_id: str, review: AIApplicationReview) -> None:
+def _save_successful_review(supabase: Any, application_id: str, review: AIApplicationReview, *, org_id: Any) -> None:
     review_json = review.model_dump()
+    org_str = str(org_id)
     supabase.table("tenant_applications").update(
         {
             "ai_review_status": "reviewed",
             "ai_score": review.ai_score,
             "ai_summary": review.summary,
         }
-    ).eq("id", application_id).execute()
+    ).eq("id", application_id).eq("org_id", org_str).execute()
 
     supabase.table("ai_extractions").insert(
         {
+            "org_id": org_str,
             "document_id": None,
             "extraction_type": "income_review",
             "status": "completed",
@@ -200,10 +233,12 @@ def _save_successful_review(supabase: Any, application_id: str, review: AIApplic
     ).execute()
 
 
-def _save_failed_review(supabase: Any, application_id: str, message: str) -> None:
-    supabase.table("tenant_applications").update({"ai_review_status": "failed"}).eq("id", application_id).execute()
+def _save_failed_review(supabase: Any, application_id: str, message: str, *, org_id: Any) -> None:
+    org_str = str(org_id)
+    supabase.table("tenant_applications").update({"ai_review_status": "failed"}).eq("id", application_id).eq("org_id", org_str).execute()
     supabase.table("ai_extractions").insert(
         {
+            "org_id": org_str,
             "document_id": None,
             "extraction_type": "income_review",
             "status": "failed",
@@ -212,20 +247,3 @@ def _save_failed_review(supabase: Any, application_id: str, message: str) -> Non
             "ai_model": settings.groq_model,
         }
     ).execute()
-
-
-def _parse_json_object(content: str) -> dict[str, Any]:
-    cleaned = content.strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.strip("`")
-        cleaned = cleaned.removeprefix("json").strip()
-
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start == -1 or end == -1 or end < start:
-        raise ValueError("Groq response did not contain a JSON object")
-
-    parsed = json.loads(cleaned[start : end + 1])
-    if not isinstance(parsed, dict):
-        raise ValueError("Groq response JSON was not an object")
-    return parsed
